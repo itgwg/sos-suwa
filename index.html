@@ -80,6 +80,7 @@ button[aria-pressed="true"] { background: var(--accent); border-color: var(--acc
       <button type="button" data-v="overview">Overview</button>
       <button type="button" data-v="living">Tatami floor</button>
       <button type="button" data-v="seat">Window seat</button>
+      <button type="button" data-v="fire">Fireplace</button>
       <button type="button" data-v="alcove">Art alcove</button>
       <button type="button" data-v="gallery">Gallery</button>
       <button type="button" data-v="bedroom">Bedroom B</button>
@@ -162,6 +163,25 @@ function texMat(tex, w, d, size, rot = 0, color = 0xffffff) {
   const t = tex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(1, w / size), Math.max(1, d / size)); t.rotation = rot; t.center.set(0.5, 0.5);
   return new THREE.MeshStandardMaterial({ map: t, color, roughness: 0.9 });
 }
+
+/* ---------- animated flame for the linear fire ---------- */
+const FIRE = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g2 = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const r = rnd(23), seeds = Array.from({ length: 40 }, (_, i) => ({ x: 5 + i * 6.3, p: r() * 6.28, s: 0.7 + r() * 0.8 }));
+  function draw(t) {
+    const bg = g2.createLinearGradient(0, 0, 0, 64); bg.addColorStop(0, '#140803'); bg.addColorStop(0.6, '#5a1d06'); bg.addColorStop(1, '#ff8a1e');
+    g2.fillStyle = bg; g2.fillRect(0, 0, 256, 64);
+    for (const f of seeds) {
+      const h = 16 + 24 * (0.5 + 0.5 * Math.sin(t * 0.004 * f.s + f.p)) * f.s;
+      const fg = g2.createLinearGradient(0, 60 - h, 0, 60); fg.addColorStop(0, 'rgba(255,150,40,0)'); fg.addColorStop(0.5, 'rgba(255,170,50,0.85)'); fg.addColorStop(1, 'rgba(255,232,150,1)');
+      g2.fillStyle = fg; g2.beginPath(); g2.moveTo(f.x - 5, 60); g2.quadraticCurveTo(f.x + Math.sin(t * 0.006 + f.p) * 3, 60 - h * 1.25, f.x + 5, 60); g2.closePath(); g2.fill();
+    }
+    g2.fillStyle = '#ffe9a8'; g2.fillRect(0, 59, 256, 5); tex.needsUpdate = true;
+  }
+  draw(0); return { mat, draw };
+})();
 
 /* ---------- groups ---------- */
 const G = { site: new THREE.Group(), f1: new THREE.Group(), f2: new THREE.Group(), roof: new THREE.Group() };
@@ -310,6 +330,11 @@ const vw = (g, x, z1, z2, t, y0, y1, ops, ends, mat) => wall(g, false, x, z1, z2
   // curtains on one track at the datum
   box(g, 6400, 6240, 10390, 6270, DAT - 0.03, DAT, MAT.dark, { cast: false });
   box(g, 9980, 6190, 10370, 6270, 0.02, DAT - 0.03, MAT.heavy);
+  // hearth wall in the opening to the Japanese-room corridor, with a linear electric fire set low
+  box(g, 4425, 3640, 4625, 5460, 0, F2, MAT.wall);
+  box(g, 4625, 3800, 4650, 5300, 0.30, 0.75, MAT.dark);
+  const flame = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.35), FIRE.mat); flame.position.set(4.652, 0.525, 4.55); flame.rotation.y = Math.PI / 2; g.add(flame);
+  box(g, 4375, 3760, 4425, 5340, 0.95, 0.98, MAT.timber);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(M(9950 - 8175), DAT - 0.05), MAT.sheer); sh.position.set(M((9950 + 8175) / 2), (DAT - 0.05) / 2 + 0.01, 6.235); g.add(sh);
 }
 
@@ -399,11 +424,11 @@ function ellipseSeats(cx, cz, a, b, n, start) {
 
   m = modeGroups('circle');
   const bodies = [MAT.bodyA, MAT.bodyB, MAT.bodyC];
-  ellipseSeats(7507, 4500, 2450, 1300, 12, 1 / 24).forEach(([x, z, ang], i) => { zabuton(m.f1, x, z, -ang, i % 2 ? MAT.sage : MAT.ochre); const p = person(x, z, -ang, bodies[i % 3], 0.16); PEOPLE.add(p); });
+  ellipseSeats(7550, 4500, 2400, 1300, 12, 1 / 24).forEach(([x, z, ang], i) => { zabuton(m.f1, x, z, -ang, i % 2 ? MAT.sage : MAT.ochre); const p = person(x, z, -ang, bodies[i % 3], 0.16); PEOPLE.add(p); });
   m.f1.add(PEOPLE);
 
   m = modeGroups('meal');
-  for (const z of [3500, 4700]) { lowTable(m.f1, 5300, z - 300, 6500, z + 300); zabuton(m.f1, 4950, z, 0, MAT.sage, false); zabuton(m.f1, 6850, z, 0, MAT.ochre, false); }
+  for (const z of [3500, 4700]) { lowTable(m.f1, 5650, z - 300, 6850, z + 300); zabuton(m.f1, 5300, z, 0, MAT.sage, false); zabuton(m.f1, 7200, z, 0, MAT.ochre, false); }
 
   m = modeGroups('night');
   futon(m.f1, 8150, 5150, true, 'e'); futon(m.f1, 100, 5100, false, 's'); futon(m.f1, 1150, 5100, false, 's'); futon(m.f1, 2200, 5100, false, 's'); futon(m.f1, 100, 3790, true, 'w');
@@ -420,18 +445,19 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0xcfd6c9, 1.9); scene.add(hemi)
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(1.5, 24, 12); sun.target.position.set(5.46, 0, 3.64); scene.add(sun, sun.target);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
-const warm = [[7.6, 3.4, 4.55, 34], [8.165, 1.5, 1.39, 9], [5.1, 1.9, 5.7, 3], [1.8, 4.6, 5.4, 5], [1.4, 4.6, 1.8, 4]].map(([x, y, z, i]) => { const p = new THREE.PointLight(0xffc98a, 0, 14, 2); p.position.set(x, y, z); p.userData.i = i; scene.add(p); return p; });
+const warm = [[7.6, 3.4, 4.55, 15], [8.165, 1.5, 1.39, 6], [5.1, 1.9, 5.7, 2], [1.8, 4.6, 5.4, 4], [1.4, 4.6, 1.8, 3]].map(([x, y, z, i]) => { const p = new THREE.PointLight(0xffc98a, 0, 14, 2); p.position.set(x, y, z); p.userData.i = i; scene.add(p); return p; });
+const fireLight = new THREE.PointLight(0xff9a3c, 2.5, 7, 2); fireLight.position.set(5.15, 0.6, 4.55); fireLight.userData.base = 2.5; scene.add(fireLight);
 function setDusk(on) {
   scene.background = new THREE.Color(on ? 0x1c2726 : 0xe9eee8); scene.fog = new THREE.Fog(on ? 0x1c2726 : 0xe9eee8, 38, 95);
   hemi.intensity = on ? 0.28 : 1.9; sun.intensity = on ? 0.25 : 2.4; sun.color.set(on ? 0x9fb4d0 : 0xfff1dc);
-  warm.forEach(p => p.intensity = on ? p.userData.i : 0);
+  warm.forEach(p => p.intensity = on ? p.userData.i : 0); fireLight.userData.base = on ? 6 : 2.5;
   MAT.lantern.emissiveIntensity = on ? 2.2 : 0.35; MAT.lamp.emissiveIntensity = on ? 2.0 : 0.3; MAT.ground.color.set(on ? 0x3a4741 : 0xdde3d8);
   document.body.classList.toggle('dusk', on);
 }
 
 /* ---------- labels ---------- */
 const LABELS = [['Tatami floor', 7.7, 0.5, 4.5, 3], ['Kitchen', 4.85, 1.0, 1.3, 1], ['Dining', 8.2, 1.0, 1.4, 1], ['Genkan', 10.0, 0.6, 1.0, 3], ['Japanese room', 1.8, 0.5, 5.4, 1], ['Bath', 0.9, 0.9, 0.9, 1], ['Washroom', 0.95, 1.1, 2.7, 1],
-  ['Window seat', 10.6, 1.0, 4.97, 3], ['Art alcove', 5.08, 1.5, 6.05, 3], ['Deck', 7.7, 0.2, 6.9, 3], ['Bedroom A', 1.36, 3.3, 1.8, 2], ['Bedroom B', 1.8, 3.3, 5.4, 2], ['Gallery', 5.6, 3.4, 2.05, 2], ['WC and shower', 6.4, 3.8, 0.7, 2]]
+  ['Window seat', 10.6, 1.0, 4.97, 3], ['Fireplace', 4.85, 1.15, 4.55, 1], ['Art alcove', 5.08, 1.5, 6.05, 3], ['Deck', 7.7, 0.2, 6.9, 3], ['Bedroom A', 1.36, 3.3, 1.8, 2], ['Bedroom B', 1.8, 3.3, 5.4, 2], ['Gallery', 5.6, 3.4, 2.05, 2], ['WC and shower', 6.4, 3.8, 0.7, 2]]
   .map(([t, x, y, z, f]) => { const el = document.createElement('div'); el.className = 'lab'; el.textContent = t; document.getElementById('labels').appendChild(el); return { el, p: new THREE.Vector3(x, y, z), f }; });
 const v3 = new THREE.Vector3();
 function placeLabels() {
@@ -451,6 +477,7 @@ const CAMS = {
   plan: { p: [5.46, 18.5, 3.75], t: [5.46, 0, 3.64], view: 'ground', fov: 42 },
   living: { p: [10.15, 1.55, 2.95], t: [6.9, 1.0, 4.9], view: 'whole', fov: 62 },
   seat: { p: [6.2, 1.45, 3.4], t: [10.3, 1.0, 5.0], view: 'whole', fov: 58 },
+  fire: { p: [7.7, 1.05, 4.45], t: [4.7, 0.72, 4.55], view: 'whole', fov: 56 },
   alcove: { p: [8.5, 1.2, 3.5], t: [5.3, 1.05, 6.0], view: 'whole', fov: 58 },
   gallery: { p: [4.28, 4.45, 3.16], t: [9.4, 0.3, 4.8], view: 'whole', fov: 64 },
   bedroom: { p: [3.3, 4.4, 3.95], t: [1.4, 3.3, 6.2], view: 'whole', fov: 64 },
@@ -489,7 +516,9 @@ const hash = (location.hash || '').replace('#', '');
 setDusk(false); resize(); apply(); goTo(CAMS[hash] ? hash : 'overview', true);
 if (window.innerWidth <= 720) { camera.position.set(19, 21, 19.5); controls.update(); panel.classList.add('min'); tg.textContent = 'Show controls'; tg.setAttribute('aria-expanded', 'false'); }
 window.__ready = true;
+let fireT = 0;
 renderer.setAnimationLoop(now => {
+  if (!still && now - fireT > 70) { fireT = now; FIRE.draw(now); fireLight.intensity = fireLight.userData.base * (0.88 + 0.12 * Math.sin(now * 0.011) * Math.sin(now * 0.0047)); } else if (still) fireLight.intensity = fireLight.userData.base;
   if (tween) { const k = Math.min(1, (now - tween.s) / tween.d), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if (k >= 1) tween = null; }
   controls.update(); renderer.render(scene, camera); placeLabels();
 });
